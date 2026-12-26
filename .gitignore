@@ -1,0 +1,5 @@
+# your own settings: Wi-Fi password and device token
+secrets.h
+build/
+__pycache__/
+extras/test/board
