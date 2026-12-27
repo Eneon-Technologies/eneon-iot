@@ -17,6 +17,9 @@
 //     if (t.ready()) eneon.set("temp", readTemperature());
 //   }
 //
+// Every function, with examples:
+// https://github.com/Eneon-Technologies/eneon-iot/blob/master/docs/REFERENCE.md
+//
 // MIT license. https://tunnels.eneontechnologies.com
 #pragma once
 

@@ -30,6 +30,8 @@ No ESP? Anything that can send a web request or open a WebSocket can take
 part: [docs/PROTOCOL.md](docs/PROTOCOL.md) describes the JSON, and
 [extras/python](extras/python) has a complete Python example.
 
+**[Every function, with examples: docs/REFERENCE.md](docs/REFERENCE.md)**
+
 ## Install
 
 1. On the dashboard press **Add device**, choose **Microcontroller**, and copy
@@ -138,6 +140,8 @@ name you use in `set()` (letters, digits, `_` and `-`, up to 40).
 
 `group("Name")` puts what follows under a heading. `confirm()` after a control
 makes the dashboard ask "are you sure?" first.
+`name("Greenhouse", "1.0")` says what the board is and the version of your
+program.
 
 A value you `set()` without describing it appears by itself too. The owner can
 rename, sort, hide and add things on the dashboard with **Edit page**.
