@@ -12,9 +12,10 @@
 #define PROGMEM
 using std::isinf;
 using std::isnan;
+inline uint32_t skipped = 0; // the test turns the clock forward
 inline uint32_t millis() {
   static auto t0 = std::chrono::steady_clock::now();
-  return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count();
+  return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count() + skipped;
 }
 inline void delay(uint32_t ms) { std::this_thread::sleep_for(std::chrono::milliseconds(ms)); }
 class String {

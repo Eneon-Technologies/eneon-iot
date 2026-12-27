@@ -1,6 +1,7 @@
 EneonIoT	KEYWORD1
 EneonTimer	KEYWORD1
 EneonValue	KEYWORD1
+EneonWiFi	KEYWORD1
 value	KEYWORD2
 gauge	KEYWORD2
 light	KEYWORD2
@@ -21,3 +22,6 @@ message	KEYWORD2
 warning	KEYWORD2
 alert	KEYWORD2
 fail	KEYWORD2
+begin	KEYWORD2
+addWiFi	KEYWORD2
+connected	KEYWORD2

@@ -12,7 +12,9 @@
 #include <ESP8266WiFi.h>
 #include <WiFiClientSecure.h>
 #include <time.h>
-#elif !defined(ENEON_HOST_TEST)
+#elif defined(ENEON_HOST_TEST)
+#include <WiFi.h>
+#else
 #error "EneonIoT is for ESP32 and ESP8266. For other boards see docs/PROTOCOL.md: it is plain JSON."
 #endif
 
@@ -233,12 +235,7 @@ void EneonIoT::server(const char *address) {
 }
 
 void EneonIoT::begin(const char *wifi, const char *password, const char *token, const char *address) {
-#if !defined(ENEON_HOST_TEST)
-  WiFi.mode(WIFI_STA);
-  WiFi.setAutoReconnect(true);
-  WiFi.begin(wifi, password);
-#endif
-  log(String("joining Wi-Fi ") + wifi);
+  addWiFi(wifi, password);
   begin(token, address);
 }
 
@@ -250,18 +247,105 @@ void EneonIoT::begin(const char *token, const char *address) {
 #if defined(ESP8266)
   configTime(0, 0, "pool.ntp.org", "time.google.com"); // needed to check the relay's certificate
 #endif
+  if (!networks_.empty() && !joining_) join(0);
 }
 
-static bool networkReady() {
-#if defined(ENEON_HOST_TEST)
+void EneonIoT::addWiFi(const char *name, const char *password) {
+  if (!name || !*name) return;
+  Network n;
+  n.name = name;
+  n.password = password ? password : "";
+  networks_.push_back(n);
+}
+
+void EneonIoT::use(std::function<bool()> isUp, const void *net) {
+  up_ = net == (const void *)&WiFi ? std::function<bool()>() : isUp; // the Wi-Fi is looked after, see network()
+}
+
+// ---- the Wi-Fi -----------------------------------------------------------------------
+
+static const uint32_t JOIN_MS = 15000;       // so long a network has to let us in
+static const uint32_t NOT_THERE_MS = 6000;   // so long until "not found" counts: before, it can be about the last one
+static const uint32_t SETTLE_MS = 500;       // so long the state can still be that of the last one
+static const uint32_t MAX_RELAY_MS = 600000; // at most so long on a network without internet
+
+void EneonIoT::join(size_t i) {
+  if (!joining_) {
+    joining_ = true;
+    WiFi.persistent(false); // the flash wears out with every write
+    WiFi.mode(WIFI_STA);
+    WiFi.setAutoReconnect(false); // network() does that: both at once get in each other's way
+  } else {
+    WiFi.disconnect();
+  }
+  network_ = i % networks_.size();
+  joined_ = false;
+  joinAt_ = millis();
+  const Network &n = networks_[network_];
+  log("joining Wi-Fi " + n.name);
+  WiFi.begin(n.name.c_str(), n.password.length() ? n.password.c_str() : nullptr);
+}
+
+// network says whether there is a connection to the network, and sees to it
+// that there is one again. It never waits.
+bool EneonIoT::network() {
+  if (up_) return up_();
+  uint32_t now = millis();
+  int status = WiFi.status();
+  bool on = status == WL_CONNECTED;
+  if (networks_.empty()) { // the program's own Wi-Fi: only a push when it stays away
+    if (on) {
+      joined_ = true;
+      lastWiFi_ = now;
+    } else if (joined_ && now - lastWiFi_ > 20000) {
+      lastWiFi_ = now;
+      log("the Wi-Fi is still gone, joining it again");
+      WiFi.reconnect();
+    }
+    return on;
+  }
+  if (!joining_) return false; // before begin()
+  const String &name = networks_[network_].name;
+  if (joined_ && !on) {
+    log("Wi-Fi " + name + " lost");
+    join(network_); // often it is back at once
+    return false;
+  }
+  if (now - joinAt_ < SETTLE_MS) return false;
+  if (!on) {
+    bool refused = status == WL_NO_SSID_AVAIL || status == WL_CONNECT_FAILED;
+    if (now - joinAt_ > (refused ? NOT_THERE_MS : JOIN_MS)) {
+      log("cannot join Wi-Fi " + name + (status == WL_NO_SSID_AVAIL ? ": not found" : status == WL_CONNECT_FAILED ? ": is the password right?" : ""));
+      join(network_ + 1);
+    }
+    return false;
+  }
+  if (!joined_) {
+    joined_ = true;
+    relayAt_ = now;
+    log("Wi-Fi " + name + " joined");
+  }
+  if (online_) {
+    relayAt_ = now;
+    relayWait_ = 60000;
+  } else if (networks_.size() > 1 && now - relayAt_ > relayWait_) {
+    // It may have no internet. When no network gets there, it is not the
+    // Wi-Fi: stay longer each time.
+    relayWait_ = relayWait_ * 2 > MAX_RELAY_MS ? MAX_RELAY_MS : relayWait_ * 2;
+    log("no connection to the dashboard through Wi-Fi " + name + ", trying the next one");
+    join(network_ + 1);
+    return false;
+  }
   return true;
-#else
-  if (WiFi.status() != WL_CONNECTED) return false;
+}
+
+// ready: there is a network, and what else a connection needs.
+bool EneonIoT::ready() {
+  if (!network()) return false;
 #if defined(ESP8266)
   return ::time(nullptr) > 1600000000;
 #else
   return true;
-#endif
 #endif
 }
 
@@ -285,7 +369,7 @@ void EneonIoT::connect() {
         online_ = watched_ = false;
         // More slowly when it keeps being refused.
         if (++failures_ == 4) log("still not connected: is the device token right, and the device not removed?");
-        ws.setReconnectInterval(failures_ > 10 ? 60000 : failures_ > 3 ? 15000 : 3000);
+        ws.setReconnectInterval(failures_ > 10 ? 30000 : failures_ > 3 ? 15000 : 3000);
         break;
       case WStype_TEXT:
         received((const char *)payload, length);
@@ -306,25 +390,30 @@ void EneonIoT::connect() {
 #endif
   }
   ws.setExtraHeaders(auth_.c_str());
+  ws.enableHeartbeat(10000, 5000, 2); // a connection that is dead is given up after about 20 seconds
+  ws.setReconnectInterval(0);         // the first time at once
+  ws.loop();
   ws.setReconnectInterval(3000);
-  ws.enableHeartbeat(25000, 10000, 2);
 }
 
 void EneonIoT::loop() {
   if (!token_.length()) return;
-  uint32_t now = millis();
-  if (!networkReady()) {
-#if !defined(ENEON_HOST_TEST)
-    if (WiFi.status() != WL_CONNECTED && now - lastWiFi_ > 20000) {
-      lastWiFi_ = now;
-      if (started_) WiFi.reconnect();
+  if (!ready()) {
+    if (linkUp_) { // what was open is of no use any more: do not wait until that is noticed
+      linkUp_ = false;
+      if (started_) ws.disconnect();
+      online_ = watched_ = false;
     }
-#endif
-    if (started_) ws.loop(); // notices that the connection is gone
     return;
+  }
+  if (!linkUp_) {
+    linkUp_ = true;
+    failures_ = 0;
+    if (started_) ws.setReconnectInterval(500);
   }
   if (!started_) connect();
   ws.loop();
+  uint32_t now = millis();
   if (!online_) return;
 
   if (now - lastSend_ >= 100) {
@@ -399,7 +488,7 @@ bool EneonIoT::command(const char *text, size_t length) {
 
 bool EneonIoT::report(uint32_t timeoutMs) {
   uint32_t from = millis();
-  while (!networkReady()) {
+  while (!ready()) {
     if (millis() - from > timeoutMs) {
       log("no Wi-Fi");
       return false;

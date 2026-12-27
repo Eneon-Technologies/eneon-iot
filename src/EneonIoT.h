@@ -25,7 +25,7 @@
 #include <type_traits>
 #include <vector>
 
-#define ENEON_IOT_VERSION "1.0.0"
+#define ENEON_IOT_VERSION "1.1.0"
 #define ENEON_IOT_SERVER "tunnels.eneontechnologies.com"
 
 // EneonTimer is ready() once every so many milliseconds, and at the start.
@@ -60,6 +60,12 @@ private:
   String json_;
 };
 
+// EneonWiFi is one Wi-Fi network, for a list of them in begin().
+struct EneonWiFi {
+  const char *name;
+  const char *password; // "" for a network without one
+};
+
 class EneonIoT {
 public:
   // ---- what is on the page: call these in setup(), before begin() ----
@@ -90,10 +96,42 @@ public:
   void name(const char *board, const char *firmware = "") { board_ = board; firmware_ = firmware; } // optional
 
   // ---- connecting ----
+  // The library joins the Wi-Fi, and joins it again whenever it was lost.
   void begin(const char *wifi, const char *password, const char *token, const char *server = ENEON_IOT_SERVER);
-  void begin(const char *token, const char *server = ENEON_IOT_SERVER); // your program does the Wi-Fi itself
+
+  // Several networks: the first that works is used, and the next one when it
+  // is gone or has no internet.
+  //   const EneonWiFi networks[] = {{"home", "password"}, {"phone", "password"}};
+  //   eneon.begin(networks, "device token");
+  template <size_t N>
+  void begin(const EneonWiFi (&networks)[N], const char *token, const char *server = ENEON_IOT_SERVER) {
+    for (const EneonWiFi &w : networks) addWiFi(w.name, w.password);
+    begin(token, server);
+  }
+  void addWiFi(const char *name, const char *password = ""); // one more network, e.g. from your settings
+
+  // Your program makes the connection itself, before or after this. Say
+  // which one it is, or nothing for the board's Wi-Fi.
+  void begin(const char *token, const char *server = ENEON_IOT_SERVER);
+  //   eneon.begin(WiFi, "device token");   or ETH, on an ESP32 with a cable
+  template <typename Net>
+  auto begin(Net &net, const char *token, const char *server = ENEON_IOT_SERVER) -> decltype((void)net.isConnected()) {
+    use([&net] { return (bool)net.isConnected(); }, &net);
+    begin(token, server);
+  }
+  template <typename Net>
+  auto begin(Net &net, const char *token, const char *server = ENEON_IOT_SERVER) -> decltype((void)net.hasIP()) {
+    use([&net] { return (bool)net.hasIP(); }, &net);
+    begin(token, server);
+  }
+  //   eneon.begin([] { return modemIsUp(); }, "device token");   anything else
+  void begin(std::function<bool()> isUp, const char *token, const char *server = ENEON_IOT_SERVER) {
+    use(isUp, nullptr);
+    begin(token, server);
+  }
+
   void loop();                                                         // call it often: no long delay() in loop()
-  bool connected() const { return online_; }
+  bool connected() const { return online_; }                          // to the dashboard
   bool watched() const { return watched_; }                           // someone looks at the camera
   uint32_t time() const { return timeAt_ ? timeAt_ + (millis() - timeMs_) / 1000 : 0; } // seconds since 1970 (UTC), 0: not known yet
   void debug(Print &out) { debug_ = &out; }                            // says what happens, e.g. debug(Serial)
@@ -138,6 +176,9 @@ private:
     String key, json;
     bool pending;
   };
+  struct Network {
+    String name, password;
+  };
   void add(const char *key, const char *label, const char *type, const String &more, std::function<void(const EneonValue &)> run, bool keeps);
   void put(const char *key, const String &json);
   void number(const char *key, double v, int decimals);
@@ -145,6 +186,10 @@ private:
   void log(const String &text);
   String hello(bool withType) const;
   String values(bool all, size_t limit);
+  void use(std::function<bool()> isUp, const void *net);
+  void join(size_t network);
+  bool network();
+  bool ready();
   void connect();
   void received(const char *text, size_t length);
   bool command(const char *text, size_t length);
@@ -153,6 +198,11 @@ private:
   std::vector<Widget> widgets_;
   std::vector<Value> values_;
   std::vector<String> messages_;
+  std::vector<Network> networks_; // empty: the program makes the connection
+  std::function<bool()> up_;      // is there a connection? empty: ask the Wi-Fi
+  size_t network_ = 0;
+  bool joining_ = false, joined_ = false, linkUp_ = false;
+  uint32_t joinAt_ = 0, relayAt_ = 0, relayWait_ = 60000;
   std::function<void(const String &, const EneonValue &)> any_;
   std::function<void()> take_;
   uint32_t frameMs_ = 100, lastFrame_ = 0;

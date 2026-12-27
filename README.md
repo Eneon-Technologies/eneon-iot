@@ -34,10 +34,9 @@ part: [docs/PROTOCOL.md](docs/PROTOCOL.md) describes the JSON, and
 
 1. On the dashboard press **Add device**, choose **Microcontroller**, and copy
    the device token.
-2. In the Arduino IDE (2.x), with the esp32 or esp8266 boards installed:
-   download this repository as a ZIP, then **Sketch → Include Library → Add
-   .ZIP Library**. Install **WebSockets** by Markus Sattler from the Library
-   Manager.
+2. In the Arduino IDE (2.x), with the esp32 or esp8266 boards installed: open
+   the **Library Manager**, search for **EneonIoT** and press **Install**. Say
+   yes when it offers to install **WebSockets** by Markus Sattler too.
 3. Open **File → Examples → EneonIoT → Hello**, fill in your Wi-Fi and token,
    and upload. The board shows up on the dashboard within seconds.
 
@@ -61,9 +60,58 @@ Needs esp32 core 3.x, or esp8266 core 3.1 or newer.
 | Example | Shows |
 |---|---|
 | [Hello](examples/Hello/Hello.ino) | The smallest one: two values and a button |
+| [SeveralWiFi](examples/SeveralWiFi/SeveralWiFi.ino) | A list of networks: when one is gone, the next one is used |
+| [OwnConnection](examples/OwnConnection/OwnConnection.ino) | Using the connection your program already has |
 | [Controls](examples/Controls/Controls.ino) | A greenhouse with every kind of control, alerts and automatic rules |
 | [Esp32Cam](examples/Esp32Cam/Esp32Cam.ino) | Live pictures from an ESP32-CAM, with its flash light |
 | [DeepSleep](examples/DeepSleep/DeepSleep.ino) | A battery board that wakes up, reports and sleeps |
+
+## Connect
+
+**One Wi-Fi network.** The library joins it, and joins it again whenever it was
+lost:
+
+```cpp
+eneon.begin("wifi name", "wifi password", "device token");
+```
+
+**Several networks.** The first one that works is used. When it goes away, the
+board tries it once more and then goes on to the next, round and round until
+one works. It also moves on when a network is there but the dashboard cannot be
+reached through it for a minute (longer each time, up to ten minutes):
+
+```cpp
+const EneonWiFi networks[] = {
+  {"home", "password"},
+  {"my phone", "password"},
+};
+eneon.begin(networks, "device token");
+```
+
+`eneon.addWiFi(name, password)` adds one more, for example from your settings.
+It copies both.
+
+**A connection your program already has.** Give it to `begin()`, up or not yet:
+
+```cpp
+eneon.begin(WiFi, "device token");                       // your own Wi-Fi code
+eneon.begin(ETH, "device token");                        // an ESP32 with a cable
+eneon.begin([] { return modemIsUp(); }, "device token"); // anything else: say when it is up
+```
+
+The library then never chooses a network. Keeping the connection is your
+program's work; only when `WiFi` was connected and stays away for 20 seconds,
+the library asks the board to join the same network again. The connection must
+be the ESP's own network (Wi-Fi, `ETH`, PPP), not a separate `Client` object.
+
+`connected()` says whether the board is on the dashboard now. `loop()` does all
+of this and must run often. It never waits for the Wi-Fi, but opening the
+encrypted connection can take a few seconds.
+
+**On the dashboard** a board shows as offline about five seconds after it lost
+its power or its network, with how long ago that was, and as online as soon as
+it is back. A program that does not call `loop()` for longer than five seconds
+looks offline for that time.
 
 ## Say what is on the page
 
@@ -118,7 +166,8 @@ for example when someone presses a real button.
   needs its own limits and time-outs in your program.
 - **Boards that sleep** call `report()` instead of `loop()`: it connects, sends
   everything, runs what was pressed meanwhile, and returns. Up to 20 commands
-  wait.
+  wait. With several networks give it more time, about 15 seconds for each:
+  `report(45000)`.
 - **Pictures** are sent only while someone looks. How many a second depends on
   the size and your Wi-Fi.
 - **Memory:** an ESP8266 needs about 25 KB of free memory for the encrypted

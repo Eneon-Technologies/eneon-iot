@@ -31,7 +31,8 @@ public:
   void onEvent(std::function<void(WStype_t, uint8_t *, size_t)> f) { on = f; }
   void begin(const char *h, uint16_t p, const char *u, const char *) { host = h; port = p; path = u; last = millis() - 100000; }
   void setExtraHeaders(const char *h) { extra = h; }
-  void setReconnectInterval(uint32_t) {}
+  void setReconnectInterval(uint32_t ms) { interval = ms; }
+  void disconnect() { if (fd >= 0) drop(); }
   void enableHeartbeat(uint32_t, uint32_t, uint8_t) {}
   bool sendTXT(String &s) { return frame(1, (const uint8_t *)s.c_str(), s.length()); }
   bool sendBIN(const uint8_t *p, size_t n) { return frame(2, p, n); }

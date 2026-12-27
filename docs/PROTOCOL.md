@@ -47,8 +47,11 @@ minutes.
 ## WebSocket
 
 `wss://tunnels.eneontechnologies.com/_eneon/ws/iot`, with the same header.
-Answer pings, as every WebSocket library does. A board has one connection: a
-new one replaces the old one.
+Answer pings, as every WebSocket library does: the relay sends one when it has
+heard nothing for two seconds. After five seconds without any sign of life the
+board is shown as offline, until it answers again. After 35 seconds the relay
+closes the connection. A board has one connection: a new one replaces the old
+one.
 
 ### You send
 
@@ -126,7 +129,8 @@ program should too: people can add a control for any key on the dashboard.
 ## Limits
 
 100 keys and 60 widgets per board, 32 KB per message, 1 MB per picture, 20
-messages a second. History is kept for 30 days as one average per minute.
+messages a second. History is kept for 30 days as one average per minute. The
+people who run the relay can change the number of keys and of days.
 Values are numbers, `true`, `false` or text.
 
 ## MicroPython
