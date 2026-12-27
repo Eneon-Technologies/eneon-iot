@@ -25,7 +25,7 @@
 #include <type_traits>
 #include <vector>
 
-#define ENEON_IOT_VERSION "1.1.0"
+#define ENEON_IOT_VERSION "1.1.1"
 #define ENEON_IOT_SERVER "tunnels.eneontechnologies.com"
 
 // EneonTimer is ready() once every so many milliseconds, and at the start.

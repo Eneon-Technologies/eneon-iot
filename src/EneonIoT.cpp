@@ -209,7 +209,7 @@ String EneonIoT::hello(bool withType) const {
   }
   String out = withType ? "{\"type\":\"hello\"," : "{";
   out.reserve(200 + widgets_.size() * 100);
-  out += "\"board\":" + quote(board) + ",\"firmware\":" + quote(firmware_) + ",\"library\":\"EneonIoT " ENEON_IOT_VERSION "\",\"widgets\":[";
+  out += "\"board\":" + quote(board) + ",\"firmware\":" + quote(firmware_) + ",\"library\":\"EneonIoT " ENEON_IOT_VERSION "\",\"ping\":true,\"widgets\":[";
   for (size_t i = 0; i < widgets_.size(); i++) {
     if (i) out += ",";
     out += widgets_[i].json + "}";
@@ -443,6 +443,9 @@ void EneonIoT::received(const char *text, size_t length) {
     String r = "{\"type\":\"result\",\"id\":" + (id.length() ? id : String("\"\"")) + ",\"ok\":" + (ok ? "true" : "false") + ",\"text\":" + quote(answer_) + "}";
     ws.sendTXT(r);
     lastSend_ = millis() - 1000; // the new value goes along at once
+  } else if (type == "ping") { // is this program still running? A proxy on the way cannot answer that
+    String r = "{\"type\":\"pong\"}";
+    ws.sendTXT(r);
   } else if (type == "watch") {
     watched_ = EneonJson::find(text, length, "on") == "true";
     lastFrame_ = millis() - frameMs_;

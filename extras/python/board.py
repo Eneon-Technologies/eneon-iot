@@ -51,7 +51,7 @@ async def session():
     name = "additional_headers" if int(websockets.__version__.split(".")[0]) >= 14 else "extra_headers"
     async with websockets.connect(SERVER + "/_eneon/ws/iot", **{name: headers}) as ws:
         print("connected")
-        await send(ws, type="hello", board="Python", firmware="1.0", widgets=WIDGETS)
+        await send(ws, type="hello", board="Python", firmware="1.0", ping=True, widgets=WIDGETS)
         await send(ws, type="data", values=state)
         task = asyncio.create_task(measure(ws))
         try:
@@ -64,6 +64,8 @@ async def session():
                     except (ValueError, TypeError) as e:
                         await send(ws, type="result", id=m["id"], ok=False, text=str(e))
                     await send(ws, type="data", values=state)
+                elif m["type"] == "ping":  # is this program still there?
+                    await send(ws, type="pong")
                 elif m["type"] == "error":
                     print("the relay says:", m["text"])
         finally:

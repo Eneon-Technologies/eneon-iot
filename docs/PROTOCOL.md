@@ -47,18 +47,23 @@ minutes.
 ## WebSocket
 
 `wss://tunnels.eneontechnologies.com/_eneon/ws/iot`, with the same header.
-Answer pings, as every WebSocket library does: the relay sends one when it has
-heard nothing for two seconds. After five seconds without any sign of life the
-board is shown as offline, until it answers again. After 35 seconds the relay
-closes the connection. A board has one connection: a new one replaces the old
-one.
+
+**Say that you are still there.** Put `"ping": true` in your hello, and answer
+each `{"type":"ping"}` with `{"type":"pong"}`. The relay sends one when it has
+heard nothing for two seconds. After five seconds without any message the board
+is shown as offline, until it says something again. After 35 seconds the relay
+closes the connection. Without `"ping": true` the relay relies on WebSocket
+pings, which every library answers. But a proxy on the way can answer them too,
+and then a board that lost its power stays online for a long time.
+
+A board has one connection: a new one replaces the old one.
 
 ### You send
 
 **First, say what you are.** Send it again whenever the page changes.
 
 ```json
-{"type": "hello", "board": "Raspberry Pi Pico W", "firmware": "1.0", "library": "",
+{"type": "hello", "board": "Raspberry Pi Pico W", "firmware": "1.0", "library": "", "ping": true,
  "widgets": [
    {"key": "temperature", "type": "gauge", "label": "Temperature", "unit": "°C", "min": 0, "max": 50, "group": "Climate"},
    {"key": "lamp", "type": "switch", "label": "Lamp"},
@@ -86,6 +91,12 @@ or the page does not show it:
 {"type": "message", "text": "The door was opened", "level": "alert"}
 ```
 
+**The answer to a ping:**
+
+```json
+{"type": "pong"}
+```
+
 **A picture**: one JPEG as one binary message, only while `watch` is on.
 
 ### You get
@@ -95,6 +106,7 @@ or the page does not show it:
 | `{"type":"welcome","time":1798286708}` | You are connected. |
 | `{"type":"command","id":"c1","key":"lamp","value":true}` | Someone used a control. Do it, then send a `result`. |
 | `{"type":"watch","on":true}` | Someone looks at the camera: send pictures until `"on":false`. |
+| `{"type":"ping"}` | Are you there? Send a `pong` at once. |
 | `{"type":"error","text":"..."}` | Something you sent was not accepted, and why. |
 
 Ignore types you do not know: there may be more later.

@@ -1,5 +1,12 @@
 # Changes
 
+## 1.1.1
+
+- **A board that loses its power is shown as offline within seconds**, also
+  when the dashboard is behind a proxy such as Cloudflare. The proxy could
+  answer in the board's place, and the board stayed online. The library now
+  answers the dashboard itself. Programs need no changes.
+
 ## 1.1.0
 
 - **The Wi-Fi comes back by itself.** When it is lost, the library drops the
